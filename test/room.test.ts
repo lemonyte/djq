@@ -67,6 +67,19 @@ describe("requests", () => {
         expect((await api("/api/requests", { uri: uri("g"), guestId: "guest-dddd" })).status).toBe(429);
     });
 
+    it("uses the request limit the DJ picked", async () => {
+        expect((await api("/api/settings", { maxPending: 1 }, key)).status).toBe(200);
+        expect((await api("/api/requests", { uri: uri("h"), guestId: "guest-hhhh" })).status).toBe(200);
+        expect((await api("/api/requests", { uri: uri("i"), guestId: "guest-hhhh" })).status).toBe(429);
+        expect((await api("/api/settings", { maxPending: 0 }, key)).status).toBe(200);
+        expect((await api("/api/requests", { uri: uri("j"), guestId: "guest-hhhh" })).status).toBe(200);
+        for (const maxPending of [-1, 100, 1.5, "3"]) {
+            expect((await api("/api/settings", { maxPending }, key)).status).toBe(400);
+        }
+        expect((await api("/api/settings", { maxPending: 2 }, undefined)).status).toBe(401);
+        await api("/api/settings", { maxPending: 3 }, key); // the other tests share this room
+    });
+
     it("limits pending requests even when sent at the same time", async () => {
         const fast = spotify.getMockImplementation()!;
         spotify.mockImplementation(async (input, init) => {

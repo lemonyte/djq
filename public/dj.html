@@ -242,6 +242,10 @@
                     Accent color
                     <input id="accent" type="color" value="#ffc23d" />
                 </label>
+                <label class="field">
+                    Pending requests per guest (0 for no limit)
+                    <input id="maxPending" type="number" min="0" max="99" step="1" inputmode="numeric" />
+                </label>
                 <label class="check">
                     <input id="autoQueue" type="checkbox" />
                     Add requests to the queue automatically
@@ -337,6 +341,7 @@
             }
             byId("roomName").onchange = (event) => saveSetting({ name: event.target.value });
             byId("accent").onchange = (event) => saveSetting({ accent: event.target.value });
+            byId("maxPending").onchange = (event) => saveSetting({ maxPending: Number(event.target.value) });
             byId("autoQueue").onchange = async (event) => {
                 const checkbox = event.target;
                 if (!(await saveSetting({ autoQueue: checkbox.checked }))) {
@@ -466,6 +471,9 @@
                 }
                 if (document.activeElement !== byId("accent")) {
                     byId("accent").value = state.room.accent ?? "#ffc23d";
+                }
+                if (document.activeElement !== byId("maxPending")) {
+                    byId("maxPending").value = state.room.maxPending;
                 }
 
                 list(byId("now"), state.nowPlaying ? [state.nowPlaying] : [], "Nothing playing", (track) =>

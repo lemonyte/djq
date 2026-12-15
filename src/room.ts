@@ -4,7 +4,8 @@ import { DurableObject } from "cloudflare:workers";
 const API = "https://api.spotify.com/v1";
 const URI_RE = /^spotify:track:[A-Za-z0-9]{22}$/;
 const GUEST_RE = /^[\w-]{8,64}$/;
-const MAX_PENDING = 3;
+const MAX_PENDING_DEFAULT = 3;
+const MAX_PENDING_LIMIT = 99;
 const POLL_MS = 10_000;
 const POLL_FAILED_MS = 60_000;
 const MAX_NAME = 60;
@@ -300,6 +301,7 @@ export class Room extends DurableObject<Env> {
         }
         const guest = this.guest(guestId);
         const sql = this.ctx.storage.sql;
+        const maxPending = this.ctx.storage.kv.get<number>("maxPending") ?? MAX_PENDING_DEFAULT;
 
         const checkLimit = () => {
             const pending = sql
@@ -308,8 +310,8 @@ export class Room extends DurableObject<Env> {
                     guest,
                 )
                 .one().count;
-            if (pending >= MAX_PENDING) {
-                throw new HttpError(429, `You can have at most ${MAX_PENDING} pending requests`);
+            if (maxPending && pending >= maxPending) {
+                throw new HttpError(429, `You can have at most ${maxPending} pending requests`);
             }
         };
 
@@ -420,7 +422,7 @@ export class Room extends DurableObject<Env> {
     }
 
     // Partial update: only the fields present in the body change.
-    settings({ autoQueue, name, accent }: Record<string, unknown>): Response {
+    settings({ autoQueue, name, accent, maxPending }: Record<string, unknown>): Response {
         if (autoQueue !== undefined && typeof autoQueue !== "boolean") {
             throw new HttpError(400, "autoQueue must be true or false");
         }
@@ -429,6 +431,12 @@ export class Room extends DurableObject<Env> {
         }
         if (accent !== undefined && (typeof accent !== "string" || !ACCENT_RE.test(accent))) {
             throw new HttpError(400, "Accent must be a color like #ffc23d");
+        }
+        if (
+            maxPending !== undefined &&
+            (!Number.isInteger(maxPending) || (maxPending as number) < 0 || (maxPending as number) > MAX_PENDING_LIMIT)
+        ) {
+            throw new HttpError(400, `Request limit must be a whole number from 0 to ${MAX_PENDING_LIMIT}`);
         }
         const kv = this.ctx.storage.kv;
         if (autoQueue !== undefined) {
@@ -439,6 +447,9 @@ export class Room extends DurableObject<Env> {
         }
         if (accent !== undefined) {
             kv.put("accent", accent.toLowerCase());
+        }
+        if (maxPending !== undefined) {
+            kv.put("maxPending", maxPending);
         }
         this.broadcast();
         return Response.json({});
@@ -602,6 +613,7 @@ export class Room extends DurableObject<Env> {
             name: this.ctx.storage.kv.get<string>("name") || null,
             accent: this.ctx.storage.kv.get<string>("accent") ?? null,
             autoQueue: this.ctx.storage.kv.get<boolean>("autoQueue") ?? null,
+            maxPending: this.ctx.storage.kv.get<number>("maxPending") ?? MAX_PENDING_DEFAULT,
         };
         return { ...playback, requests, room, ...djState };
     }
